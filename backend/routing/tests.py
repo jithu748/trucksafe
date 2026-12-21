@@ -36,6 +36,10 @@ class RouteServiceTests(TestCase):
         self.assertEqual(result[0]["geometry"]["type"], "LineString")
         self.assertEqual(post.call_count, 2)
         args, kwargs = post.call_args_list[0]
+        self.assertEqual(
+            ORS_DIRECTIONS_URL,
+            "https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson",
+        )
         self.assertEqual(args[0], ORS_DIRECTIONS_URL)
         self.assertEqual(kwargs["json"]["coordinates"], [[-122.4, 37.7], [-122.3, 37.8]])
         self.assertNotIn("alternative_routes", kwargs["json"])

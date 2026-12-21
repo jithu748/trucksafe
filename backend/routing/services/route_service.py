@@ -6,7 +6,10 @@ from typing import Any
 import requests
 from django.core.exceptions import ImproperlyConfigured
 
-ORS_DIRECTIONS_URL = "https://api.openrouteservice.org/v2/directions/driving-hgv/geojson"
+ORS_BASE_URL = os.getenv(
+    "OPENROUTESERVICE_BASE_URL", "https://api.heigit.org/openrouteservice"
+).rstrip("/")
+ORS_DIRECTIONS_URL = f"{ORS_BASE_URL}/v2/directions/driving-hgv/geojson"
 REQUEST_TIMEOUT_SECONDS = 15
 MAX_ALTERNATIVE_ROUTE_DISTANCE_METERS = 100_000
 
