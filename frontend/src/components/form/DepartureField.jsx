@@ -1,13 +1,15 @@
+import { browserTimeZone } from '../../lib/format.js';
+
 /**
  * @param {{value: string, onChange: (value: string) => void, onBlur: () => void,
  * error?: string, disabled?: boolean}} props
  */
 export default function DepartureField({ value, onChange, onBlur, error, disabled = false, inputRef }) {
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
+  const timezone = browserTimeZone();
   return (
     <div className="space-y-2">
       <label htmlFor="departure-local" className="block text-sm font-medium text-slate-800">
-        Departure <span className="font-normal text-slate-500">({timezone})</span>
+        Departure <span className="font-normal text-slate-500">(browser local{timezone ? ` · ${timezone}` : ''})</span>
       </label>
       <input
         ref={inputRef}

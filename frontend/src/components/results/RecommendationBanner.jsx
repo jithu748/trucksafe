@@ -1,4 +1,4 @@
-import { formatLocalTime } from '../../lib/format.js';
+import { browserTimeZone, formatLocalTime } from '../../lib/format.js';
 import { explainRecommendation } from '../../lib/explain.js';
 import { routeLabel } from '../../lib/routeLabels.js';
 
@@ -22,11 +22,12 @@ export default function RecommendationBanner({ analysis, departureIso }) {
       ? 'border-red-200 bg-red-50 text-red-950'
       : 'border-amber-200 bg-amber-50 text-amber-950';
   const explanations = explainRecommendation(analysis);
+  const browserZone = browserTimeZone();
 
   return (
     <section aria-labelledby="recommendation-heading" className={`rounded-xl border px-4 py-4 ${style}`}>
       <p className="text-xs font-medium uppercase tracking-wide opacity-80">
-        {departureIso ? `Departing ${formatLocalTime(departureIso)}` : 'Current departure'}
+        {departureIso ? `Departing ${formatLocalTime(departureIso)} (browser local${browserZone ? `, ${browserZone}` : ''})` : 'Current departure'}
       </p>
       <h2 id="recommendation-heading" className="mt-1 text-lg font-semibold">{heading}</h2>
       {recommendation.message ? (

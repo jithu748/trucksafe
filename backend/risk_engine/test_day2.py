@@ -57,6 +57,25 @@ class RuleTests(SimpleTestCase):
             with self.subTest(wind=wind, load=load):
                 self.assertEqual(rules.classify(wind, 0, 0, load)[0], expected)
 
+    def test_heavy_load_wind_thresholds_immediately_below_and_at_boundaries(self):
+        # The > 40,000 lb rule is intentionally strict in the existing contract.
+        cases = [
+            (29_999.999, 45, rules.SEVERE), (30_000, 45, rules.SEVERE),
+            (30_000.001, 45, rules.NO_TRAVEL),
+            (20_000, 44.999, rules.HIGH), (20_000, 45, rules.SEVERE),
+            (20_000, 54.999, rules.SEVERE), (20_000, 55, rules.NO_TRAVEL),
+            (35_000, 44.999, rules.HIGH), (35_000, 45, rules.NO_TRAVEL),
+            (35_000, 54.999, rules.NO_TRAVEL), (35_000, 55, rules.NO_TRAVEL),
+            (40_000, 34.999, rules.MODERATE), (40_000, 35, rules.HIGH),
+            (40_000, 44.999, rules.HIGH), (40_000, 45, rules.NO_TRAVEL),
+            (40_000, 54.999, rules.NO_TRAVEL), (40_000, 55, rules.NO_TRAVEL),
+            (39_999.999, 35, rules.HIGH), (40_000.001, 34.999, rules.MODERATE), (40_000.001, 35, rules.SEVERE),
+            (40_000.001, 44.999, rules.SEVERE), (40_000.001, 45, rules.NO_TRAVEL),
+        ]
+        for load, wind, expected in cases:
+            with self.subTest(load=load, wind=wind):
+                self.assertEqual(rules.classify(wind, 0, 0, load)[0], expected)
+
     def test_missing_data_is_unknown_unless_no_travel_is_proven(self):
         self.assertIsNone(rules.classify(10, None, 0, 0)[0])
         self.assertEqual(rules.classify(60, None, None, 0)[0], rules.NO_TRAVEL)
@@ -73,6 +92,14 @@ class GeoWeatherTests(SimpleTestCase):
         self.assertAlmostEqual(points[1]["coordinates"][1], 35 + 25 / total, places=5)
         self.assertEqual(points[-1]["eta"], START + timedelta(hours=1))
         self.assertAlmostEqual((points[1]["eta"] - START).total_seconds(), 3600 * 25 / total, places=3)
+
+    def test_offset_aware_departure_is_preserved_as_an_absolute_utc_instant(self):
+        from datetime import timedelta, timezone as dt_timezone
+
+        departure = datetime(2026, 12, 22, 0, 31, tzinfo=dt_timezone(timedelta(hours=5, minutes=30)))
+        points = geo.make_checkpoints(LINE, 100, departure, 3600)
+        self.assertEqual(points[0]["eta"].astimezone(timezone.utc).isoformat(), "2026-12-21T19:01:00+00:00")
+        self.assertEqual(points[-1]["eta"].astimezone(timezone.utc).isoformat(), "2026-12-21T20:01:00+00:00")
 
     def test_interval_near_destination_is_not_duplicated(self):
         total = geo.haversine_miles(*LINE)
@@ -120,6 +147,13 @@ class GeoWeatherTests(SimpleTestCase):
             weather.get_forecasts(LINE)
         self.assertEqual(get.call_count, 1)
 
+    def test_open_meteo_requests_utc_unix_timestamps(self):
+        with patch.object(weather.requests, "get", side_effect=reply()) as get:
+            weather.fetch_batch([(35, -90)])
+        params = get.call_args.kwargs["params"]
+        self.assertEqual(params["timezone"], "UTC")
+        self.assertEqual(params["timeformat"], "unixtime")
+
 
 def candidate(route_id, severe=0, high=0, average=1, duration=100, status="eligible"):
     return {"route_id": route_id, "duration_seconds": duration, "summary": {
@@ -159,6 +193,15 @@ class ApiTests(SimpleTestCase):
         cache.clear()
         with patch.object(weather.requests, "get", side_effect=reply(wind=60)):
             self.assertEqual(self.post().json()["recommendation"]["status"], "all_routes_unsafe")
+
+    def test_offset_aware_departure_is_normalized_to_utc_for_checkpoint_etas(self):
+        data = body(departure_time="2026-12-22T00:31:00+05:30")
+        with patch.object(weather.requests, "get", side_effect=reply()):
+            response = self.client.post("/api/risk/analyze/", data, content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        checkpoints = response.json()["routes"][0]["checkpoints"]
+        self.assertEqual(checkpoints[0]["eta"], "2026-12-21T19:01:00Z")
+        self.assertEqual(checkpoints[-1]["eta"], "2026-12-21T20:01:00Z")
 
     def test_single_route_weather_endpoint(self):
         with patch.object(weather.requests, "get", side_effect=reply()):

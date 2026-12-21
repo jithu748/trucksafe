@@ -48,7 +48,7 @@ export default function RouteCard({ route, analyzedRoute, index, recommended, fa
       <span className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <span><span className="block text-xs font-medium uppercase tracking-wide text-slate-500">Distance</span><span className="font-semibold text-slate-900">{distance}</span></span>
         <span><span className="block text-xs font-medium uppercase tracking-wide text-slate-500">Duration</span><span className="font-semibold text-slate-900">{duration}</span></span>
-        <span><span className="block text-xs font-medium uppercase tracking-wide text-slate-500">Arrival ETA</span><span className="font-semibold text-slate-900">{formatLocalTime(arrival)}</span></span>
+        <span><span className="block text-xs font-medium uppercase tracking-wide text-slate-500">Arrival ETA (browser local)</span><span className="font-semibold text-slate-900">{formatLocalTime(arrival)}</span></span>
       </span>
 
       {summary ? (

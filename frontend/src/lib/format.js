@@ -12,15 +12,26 @@ export function formatDuration(seconds) {
   return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
-/** @param {string|null|undefined} value */
-export function formatLocalTime(value) {
+export function browserTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+}
+
+/** @param {string|null|undefined} value @param {string|null} timeZone */
+export function formatTimeInZone(value, timeZone) {
   if (!value) return '—';
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '—';
-  return new Intl.DateTimeFormat(undefined, {
+  const options = {
     dateStyle: 'medium',
     timeStyle: 'short',
-  }).format(date);
+  };
+  if (timeZone) options.timeZone = timeZone;
+  return new Intl.DateTimeFormat(undefined, options).format(date);
+}
+
+/** @param {string|null|undefined} value */
+export function formatLocalTime(value) {
+  return formatTimeInZone(value, browserTimeZone());
 }
 
 /** @param {number|null|undefined} value @param {number} [digits] */

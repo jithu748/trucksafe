@@ -28,6 +28,8 @@ vi.mock('react-leaflet', async () => {
       type="button"
       aria-label={`Route line starting ${positions[0].join(',')}`}
       data-color={pathOptions.color}
+      data-positions={JSON.stringify(positions)}
+      data-smooth-factor={pathOptions.smoothFactor}
       onClick={eventHandlers.click}
     />
   );
@@ -141,6 +143,34 @@ describe('RouteMap', () => {
     expect(mapMock.fitBounds.mock.calls[0][0].points).toEqual([
       [32, -97], [33, -96], [32, -97], [31, -95],
     ]);
+  });
+
+  it('passes every point from all three GeoJSON routes to both full-detail Leaflet lines', () => {
+    const geometries = [
+      [[-97.04, 32.9], [-96.98, 32.86], [-96.88, 32.82], [-96.8, 32.78]],
+      [[-97.04, 32.9], [-96.95, 32.88], [-96.86, 32.84], [-96.8, 32.78]],
+      [[-97.04, 32.9], [-96.99, 32.83], [-96.9, 32.8], [-96.8, 32.78]],
+    ];
+    const state = {
+      ...tripState,
+      routes: geometries.map((coordinates, index) => ({
+        route_id: `route-${index + 1}`,
+        geometry: { type: 'LineString', coordinates },
+      })),
+      selectedRouteId: 'route-1',
+      analysisByOffset: {},
+    };
+    const expected = geometries.map((coordinates) => coordinates.map(([lng, lat]) => [lat, lng]));
+
+    renderMap(state);
+
+    const lines = screen.getAllByRole('button', { name: /Route line starting/ });
+    expect(lines).toHaveLength(6);
+    lines.forEach((line, index) => {
+      expect(JSON.parse(line.getAttribute('data-positions'))).toEqual(expected[Math.floor(index / 2)]);
+      expect(line.getAttribute('data-smooth-factor')).toBe('0');
+    });
+    expect(mapMock.fitBounds.mock.calls[0][0].points).toEqual(expected.flat());
   });
 
   it('marks the backend recommendation, draws risk corridors and syncs map selections', () => {

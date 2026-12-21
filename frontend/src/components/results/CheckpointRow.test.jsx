@@ -21,6 +21,7 @@ describe('CheckpointRow', () => {
       );
 
       expect(screen.getByRole('button', { name: /Mile 25/ })).toBeTruthy();
+      expect(screen.getByText(/ETA \(browser local\)/)).toBeTruthy();
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
     } finally {
       if (original) {

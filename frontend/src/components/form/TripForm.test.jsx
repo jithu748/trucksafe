@@ -24,6 +24,22 @@ describe('TripForm', () => {
     expect(trip.departureIso).toMatch(/^\d{4}-\d{2}-\d{2}T.*\.\d{3}Z$/);
   });
 
+  it('converts an explicit Asia/Calcutta local departure to the correct UTC instant', () => {
+    vi.stubEnv('TZ', 'Asia/Calcutta');
+    try {
+      const onSubmit = vi.fn();
+      render(<TripForm onSubmit={onSubmit} />);
+      fireEvent.click(screen.getByRole('button', { name: /^DFW/ }));
+      const departure = screen.getByLabelText(/Departure \(browser local · Asia\/Calcutta\)/);
+      fireEvent.change(departure, { target: { value: '2026-12-22T00:31' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Plan routes' }));
+
+      expect(onSubmit.mock.calls[0][0].departureIso).toBe('2026-12-21T19:01:00.000Z');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('maps known server field errors and sends unknown fields to the form banner', () => {
     render(<TripForm serverErrors={{ origin: 'Backend rejected origin.', 'routes[0].geometry': 'Geometry error.' }} />);
     expect(screen.getByText('Backend rejected origin.')).toBeTruthy();

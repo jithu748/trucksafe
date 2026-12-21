@@ -93,6 +93,7 @@ function RouteLines({ routePositions, selectedRouteId, recommendedRouteId, onSel
             color: recommended ? '#10b981' : '#ffffff',
             weight: selected ? 10 : recommended ? 8 : 7,
             opacity: selected || recommended ? 1 : 0.9,
+            smoothFactor: 0,
           }}
           eventHandlers={{ click: () => onSelectRoute(route.route_id) }}
         >
@@ -104,6 +105,7 @@ function RouteLines({ routePositions, selectedRouteId, recommendedRouteId, onSel
             color: routeColor(index),
             weight: selected ? 7 : 4,
             opacity: selected ? 1 : 0.55,
+            smoothFactor: 0,
           }}
           eventHandlers={{ click: () => onSelectRoute(route.route_id) }}
         >
@@ -168,7 +170,7 @@ function CheckpointMarkers({ checkpoints, selectedIndex, onSelectCheckpoint }) {
             eventHandlers={{ click: () => onSelectCheckpoint(checkpoint.index) }}
           >
             <Tooltip>
-              Mile {formatNumber(checkpoint.mile)} · {formatLocalTime(checkpoint.eta)} · {metadata.name}
+              Mile {formatNumber(checkpoint.mile)} · {formatLocalTime(checkpoint.eta)} (browser local) · {metadata.name}
             </Tooltip>
           </CircleMarker>
         );

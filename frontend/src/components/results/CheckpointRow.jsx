@@ -24,7 +24,7 @@ export default function CheckpointRow({ checkpoint, selected, onSelect }) {
           <span className="font-semibold text-slate-900">Mile {formatNumber(checkpoint.mile)}</span>
           <RiskBadge level={checkpoint.risk_level} size="sm" />
         </span>
-        <span className="mt-1 block text-xs text-slate-600">ETA {formatLocalTime(checkpoint.eta)}</span>
+        <span className="mt-1 block text-xs text-slate-600">ETA (browser local): {formatLocalTime(checkpoint.eta)}</span>
         <div className="mt-2"><WeatherFacts weather={checkpoint.weather} compact /></div>
       </button>
     </li>

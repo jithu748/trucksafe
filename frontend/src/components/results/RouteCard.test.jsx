@@ -58,6 +58,7 @@ describe('RouteCard', () => {
 
     expect(screen.getByText('62.4 mi')).toBeTruthy();
     expect(screen.getByText('1h 10m')).toBeTruthy();
+    expect(screen.getByText('Arrival ETA (browser local)')).toBeTruthy();
     expect(screen.getByText('2.3 / 5')).toBeTruthy();
     expect(screen.getByText('High', { selector: 'span' })).toBeTruthy();
     expect(screen.getByText(/Unknown:/)).toBeTruthy();

@@ -1,4 +1,4 @@
-import { formatCoordinates, formatLocalTime, formatNumber } from '../../lib/format.js';
+import { browserTimeZone, formatCoordinates, formatLocalTime, formatNumber, formatTimeInZone } from '../../lib/format.js';
 import RiskBadge from '../common/RiskBadge.jsx';
 import WeatherFacts from './WeatherFacts.jsx';
 
@@ -33,6 +33,7 @@ function ForecastTime({ label, value }) {
 
 /** @param {{checkpoint: object, loadLb: number}} props */
 export default function CheckpointDetail({ checkpoint, loadLb }) {
+  const browserZone = browserTimeZone();
   const reasons = Array.isArray(checkpoint.reasons) && checkpoint.reasons.length
     ? checkpoint.reasons.map(reasonLabel)
     : checkpoint.risk_level === 'Low' ? ['No hazards'] : ['No specific reason reported'];
@@ -48,7 +49,8 @@ export default function CheckpointDetail({ checkpoint, loadLb }) {
         <div><dt className="inline font-medium text-slate-700">Route mile:</dt> <dd className="inline">{formatNumber(checkpoint.mile)} mi</dd></div>
         <div><dt className="inline font-medium text-slate-700">Covered distance:</dt> <dd className="inline">{formatNumber(affectedMiles)} mi</dd></div>
         <div><dt className="inline font-medium text-slate-700">Coordinates (lat, lon):</dt> <dd className="inline">{formatCoordinates(checkpoint.coordinates)}</dd></div>
-        <div><dt className="inline font-medium text-slate-700">ETA:</dt> <dd className="inline" title={checkpoint.eta ? undefined : 'forecast unavailable'}>{formatLocalTime(checkpoint.eta)}</dd></div>
+        <div><dt className="inline font-medium text-slate-700">ETA (browser local{browserZone ? `, ${browserZone}` : ''}):</dt> <dd className="inline" title={checkpoint.eta ? undefined : 'forecast unavailable'}>{formatLocalTime(checkpoint.eta)}</dd></div>
+        {checkpoint.eta && <div><dt className="inline font-medium text-slate-700">America/Chicago equivalent:</dt> <dd className="inline">{formatTimeInZone(checkpoint.eta, 'America/Chicago')}</dd></div>}
       </dl>
 
       <div className="mt-4">
@@ -62,8 +64,8 @@ export default function CheckpointDetail({ checkpoint, loadLb }) {
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Weather at checkpoint</p>
         <WeatherFacts weather={checkpoint.weather} />
         <div className="grid gap-1 text-sm text-slate-600 sm:grid-cols-2">
-          <ForecastTime label="Wind forecast hour" value={checkpoint.weather?.wind_forecast_time} />
-          <ForecastTime label="Precipitation forecast hour" value={checkpoint.weather?.precip_forecast_time} />
+          <ForecastTime label="Wind forecast hour (browser local)" value={checkpoint.weather?.wind_forecast_time} />
+          <ForecastTime label="Precipitation forecast hour (browser local)" value={checkpoint.weather?.precip_forecast_time} />
         </div>
       </div>
 

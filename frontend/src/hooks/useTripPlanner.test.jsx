@@ -161,6 +161,24 @@ describe('useTripPlanner', () => {
     vi.useRealTimers();
   });
 
+  it('adds seven hours to the UTC instant for an Asia/Calcutta local departure', async () => {
+    vi.useFakeTimers();
+    const routesRequest = vi.fn().mockResolvedValue({ routes: [route1, route2] });
+    const analyzeRequest = vi.fn().mockResolvedValue(analysisFor('route-2'));
+    const { result } = renderHook(() => useTripPlanner({ routesRequest, analyzeRequest, debounceMs: 10 }));
+    const localDepartureTrip = { ...trip, departureIso: '2026-12-21T19:01:00.000Z' };
+
+    await act(async () => { await result.current.submit(localDepartureTrip); });
+    act(() => result.current.setOffsetHours(7));
+    await act(async () => { vi.advanceTimersByTime(10); await Promise.resolve(); });
+
+    expect(analyzeRequest.mock.calls[1][0].departure_time).toBe('2026-12-22T02:01:00.000Z');
+    expect(new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Calcutta', dateStyle: 'short', timeStyle: 'short',
+    }).format(new Date(analyzeRequest.mock.calls[1][0].departure_time))).toBe('22/12/2026, 07:31');
+    vi.useRealTimers();
+  });
+
   it('caches analyses by offset and uses cached results without another API call', async () => {
     vi.useFakeTimers();
     const routesRequest = vi.fn().mockResolvedValue({ routes: [route1, route2] });
