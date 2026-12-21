@@ -1,0 +1,30 @@
+﻿.env
+**/.env
+.env.*
+!.env.example
+venv/
+**/venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Local databases and generated test/build output
+*.sqlite
+*.sqlite3
+*.db
+db.sqlite3
+node_modules/
+dist/
+build/
+coverage/
+.coverage
+.pytest_cache/
+.mypy_cache/
+
+# Local organization/tool metadata and credentials
+.sf/
+*.pem
+*.key
+credentials/
+secrets/
+*.log
