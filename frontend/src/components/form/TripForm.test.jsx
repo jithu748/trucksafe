@@ -28,13 +28,24 @@ describe('TripForm', () => {
     vi.stubEnv('TZ', 'Asia/Calcutta');
     try {
       const onSubmit = vi.fn();
+      const departureDate = new Date(Date.now() + 60 * 60 * 1000);
+      departureDate.setSeconds(0, 0);
+      const pad = (value) => String(value).padStart(2, '0');
+      const departureLocal = `${departureDate.getFullYear()}-${pad(departureDate.getMonth() + 1)}-${pad(departureDate.getDate())}T${pad(departureDate.getHours())}:${pad(departureDate.getMinutes())}`;
+      const expectedUtc = new Date(Date.UTC(
+        departureDate.getFullYear(),
+        departureDate.getMonth(),
+        departureDate.getDate(),
+        departureDate.getHours(),
+        departureDate.getMinutes(),
+      ) - 330 * 60 * 1000).toISOString();
       render(<TripForm onSubmit={onSubmit} />);
       fireEvent.click(screen.getByRole('button', { name: /^DFW/ }));
       const departure = screen.getByLabelText(/Departure \(browser local · Asia\/Calcutta\)/);
-      fireEvent.change(departure, { target: { value: '2026-12-22T00:31' } });
+      fireEvent.change(departure, { target: { value: departureLocal } });
       fireEvent.click(screen.getByRole('button', { name: 'Plan routes' }));
 
-      expect(onSubmit.mock.calls[0][0].departureIso).toBe('2026-12-21T19:01:00.000Z');
+      expect(onSubmit.mock.calls[0][0].departureIso).toBe(expectedUtc);
     } finally {
       vi.unstubAllEnvs();
     }
