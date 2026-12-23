@@ -1,4 +1,4 @@
-﻿Django
+Django
 djangorestframework
 django-cors-headers
 requests
