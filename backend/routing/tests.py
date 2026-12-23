@@ -1,10 +1,12 @@
 from unittest.mock import Mock, patch
 
 import requests
+from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from .services.route_service import (
+    DEFAULT_VALHALLA_ROUTE_URL,
     ORS_DIRECTIONS_URL,
     RouteProviderResponseError,
     RouteProviderUnavailable,
@@ -20,8 +22,106 @@ def route_feature(distance=1200, duration=300):
     }
 
 
+def valhalla_route(distance=36171.3, duration=1785.2):
+    return {
+        "distance": distance,
+        "duration": duration,
+        "geometry": {"type": "LineString", "coordinates": [[-97.0403, 32.8998], [-96.797, 32.7767]]},
+    }
+
+
+class ValhallaRouteServiceTests(TestCase):
+    @patch.dict("os.environ", {}, clear=True)
+    @patch("routing.services.route_service.requests.post")
+    def test_defaults_to_valhalla_truck_routing_and_returns_routes(self, post):
+        response = Mock()
+        response.json.return_value = {
+            "code": "Ok",
+            "routes": [valhalla_route(), valhalla_route(34410.0, 1734.0)],
+        }
+        post.return_value = response
+
+        result = generate_routes([-97.0403, 32.8998], [-96.797, 32.7767])
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0]["route_id"], "route-1")
+        self.assertEqual(result[1]["distance"], 34410.0)
+        self.assertEqual(result[0]["geometry"]["type"], "LineString")
+        post.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertEqual(args[0], DEFAULT_VALHALLA_ROUTE_URL)
+        self.assertEqual(kwargs["json"], {
+            "locations": [{"lon": -97.0403, "lat": 32.8998}, {"lon": -96.797, "lat": 32.7767}],
+            "costing": "truck",
+            "alternates": 2,
+            "format": "osrm",
+            "shape_format": "geojson",
+        })
+        self.assertEqual(kwargs["timeout"], 15)
+
+    @patch.dict("os.environ", {"VALHALLA_ROUTE_URL": "https://routing.example/route"}, clear=True)
+    @patch("routing.services.route_service.requests.post")
+    def test_caps_valhalla_response_at_three_routes_and_uses_env_url(self, post):
+        response = Mock()
+        response.json.return_value = {
+            "code": "Ok",
+            "routes": [valhalla_route() for _ in range(5)],
+        }
+        post.return_value = response
+
+        result = generate_routes([0, 0], [1, 1])
+
+        self.assertEqual(len(result), 3)
+        self.assertEqual(post.call_args.args[0], "https://routing.example/route")
+
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "unknown"}, clear=True)
+    def test_invalid_provider_raises_improperly_configured(self):
+        with self.assertRaises(ImproperlyConfigured):
+            generate_routes([0, 0], [1, 1])
+
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "valhalla"}, clear=True)
+    @patch("routing.services.route_service.requests.post", side_effect=requests.Timeout)
+    def test_valhalla_timeout_is_provider_unavailable(self, _post):
+        with self.assertRaises(RouteProviderUnavailable):
+            generate_routes([0, 0], [1, 1])
+
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "valhalla"}, clear=True)
+    @patch("routing.services.route_service.requests.post")
+    def test_valhalla_http_error_is_provider_unavailable(self, post):
+        response = Mock()
+        response.raise_for_status.side_effect = requests.HTTPError("upstream error")
+        post.return_value = response
+        with self.assertRaises(RouteProviderUnavailable):
+            generate_routes([0, 0], [1, 1])
+
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "valhalla"}, clear=True)
+    @patch("routing.services.route_service.requests.post")
+    def test_valhalla_non_ok_or_invalid_payload_is_rejected(self, post):
+        for payload in (
+            {"code": "NoRoute", "routes": []},
+            {"code": "Ok", "routes": []},
+            {"code": "Ok", "routes": [{}]},
+            {"code": "Ok", "routes": [{"distance": -1, "duration": 10, "geometry": valhalla_route()["geometry"]}]},
+        ):
+            with self.subTest(payload=payload):
+                response = Mock()
+                response.json.return_value = payload
+                post.return_value = response
+                with self.assertRaises(RouteProviderResponseError):
+                    generate_routes([0, 0], [1, 1])
+
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "valhalla"}, clear=True)
+    @patch("routing.services.route_service.requests.post")
+    def test_valhalla_invalid_json_is_rejected(self, post):
+        response = Mock()
+        response.json.side_effect = ValueError("not JSON")
+        post.return_value = response
+        with self.assertRaises(RouteProviderResponseError):
+            generate_routes([0, 0], [1, 1])
+
+
 class RouteServiceTests(TestCase):
-    @patch.dict("os.environ", {"OPENROUTESERVICE_API_KEY": "test-key"})
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice", "OPENROUTESERVICE_API_KEY": "test-key"})
     @patch("routing.services.route_service.requests.post")
     def test_posts_geojson_request_and_returns_routes(self, post):
         primary = Mock()
@@ -48,7 +148,7 @@ class RouteServiceTests(TestCase):
         self.assertEqual(alternative_kwargs["headers"]["Authorization"], "test-key")
         self.assertEqual(alternative_kwargs["timeout"], 15)
 
-    @patch.dict("os.environ", {"OPENROUTESERVICE_API_KEY": "test-key"})
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice", "OPENROUTESERVICE_API_KEY": "test-key"})
     @patch("routing.services.route_service.requests.post")
     def test_caps_response_at_three_routes(self, post):
         primary = Mock()
@@ -58,7 +158,7 @@ class RouteServiceTests(TestCase):
         post.side_effect = [primary, alternatives]
         self.assertEqual(len(generate_routes([0, 0], [1, 1])), 3)
 
-    @patch.dict("os.environ", {"OPENROUTESERVICE_API_KEY": "test-key"})
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice", "OPENROUTESERVICE_API_KEY": "test-key"})
     @patch("routing.services.route_service.requests.post")
     def test_long_route_skips_alternative_request(self, post):
         response = Mock()
@@ -72,19 +172,18 @@ class RouteServiceTests(TestCase):
         self.assertEqual(post.call_count, 1)
         self.assertNotIn("alternative_routes", post.call_args.kwargs["json"])
 
-    @patch.dict("os.environ", {}, clear=True)
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice"}, clear=True)
     def test_missing_key_fails_as_configuration_error(self):
-        from django.core.exceptions import ImproperlyConfigured
         with self.assertRaises(ImproperlyConfigured):
             generate_routes([0, 0], [1, 1])
 
-    @patch.dict("os.environ", {"OPENROUTESERVICE_API_KEY": "test-key"})
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice", "OPENROUTESERVICE_API_KEY": "test-key"})
     @patch("routing.services.route_service.requests.post", side_effect=requests.Timeout)
     def test_timeout_is_provider_unavailable(self, _post):
         with self.assertRaises(RouteProviderUnavailable):
             generate_routes([0, 0], [1, 1])
 
-    @patch.dict("os.environ", {"OPENROUTESERVICE_API_KEY": "test-key"})
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice", "OPENROUTESERVICE_API_KEY": "test-key"})
     @patch("routing.services.route_service.requests.post")
     def test_http_error_is_provider_unavailable(self, post):
         response = Mock()
@@ -93,7 +192,7 @@ class RouteServiceTests(TestCase):
         with self.assertRaises(RouteProviderUnavailable):
             generate_routes([0, 0], [1, 1])
 
-    @patch.dict("os.environ", {"OPENROUTESERVICE_API_KEY": "test-key"})
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice", "OPENROUTESERVICE_API_KEY": "test-key"})
     @patch("routing.services.route_service.requests.post")
     def test_invalid_provider_payload_is_rejected(self, post):
         response = Mock()
@@ -102,7 +201,7 @@ class RouteServiceTests(TestCase):
         with self.assertRaises(RouteProviderResponseError):
             generate_routes([0, 0], [1, 1])
 
-    @patch.dict("os.environ", {"OPENROUTESERVICE_API_KEY": "test-key"})
+    @patch.dict("os.environ", {"ROUTING_PROVIDER": "openrouteservice", "OPENROUTESERVICE_API_KEY": "test-key"})
     @patch("routing.services.route_service.requests.post")
     def test_invalid_json_is_rejected(self, post):
         response = Mock()
