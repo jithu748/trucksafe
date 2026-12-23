@@ -19,6 +19,9 @@ class EnvironmentSettingsTests(SimpleTestCase):
             "CORS_ALLOWED_ORIGINS": " https://app.example.com, https://admin.example.com ",
             "CSRF_TRUSTED_ORIGINS": "https://app.example.com, https://admin.example.com",
             "DATABASE_URL": "",
+            "VERCEL_URL": "trucksafe-backend-feature.vercel.app",
+            "VERCEL_BRANCH_URL": "trucksafe-backend-git-feature.vercel.app",
+            "VERCEL_PROJECT_PRODUCTION_URL": "trucksafe-backend.vercel.app",
         })
         result = subprocess.run(
             [sys.executable, "-c", assertions],
@@ -30,23 +33,79 @@ class EnvironmentSettingsTests(SimpleTestCase):
         )
         return result
 
-    def test_production_settings_load_with_secure_values_and_sqlite_fallback(self):
+    def test_production_settings_require_secure_postgres_and_vercel_hosts(self):
         result = self.run_isolated_settings(
             "isolated-production-test-key",
             """
+try:
+    import config.settings
+except RuntimeError as exc:
+    assert 'DATABASE_URL must be set' in str(exc)
+else:
+    raise AssertionError('production settings accepted missing DATABASE_URL')
+""",
+        )
+        self.assertEqual(result.returncode, 0, "production settings did not require DATABASE_URL")
+
+        child_env = os.environ.copy()
+        child_env.update({
+            "DJANGO_DEBUG": "False",
+            "DJANGO_SECRET_KEY": "isolated-production-test-key",
+            "DJANGO_ALLOWED_HOSTS": "api.example.com, api-alt.example.com",
+            "CORS_ALLOWED_ORIGINS": " https://app.example.com, https://admin.example.com ",
+            "CSRF_TRUSTED_ORIGINS": "https://app.example.com, https://admin.example.com",
+            "DATABASE_URL": "postgres://user:password@db.example:5432/trucksafe",
+            "VERCEL_URL": "trucksafe-backend-feature.vercel.app",
+            "VERCEL_BRANCH_URL": "trucksafe-backend-git-feature.vercel.app",
+            "VERCEL_PROJECT_PRODUCTION_URL": "trucksafe-backend.vercel.app",
+        })
+        result = subprocess.run(
+            [sys.executable, "-c", """
 import config.settings as settings
 assert settings.DEBUG is False
-assert settings.ALLOWED_HOSTS == ['api.example.com', 'api-alt.example.com']
+assert settings.ALLOWED_HOSTS == [
+    'api.example.com', 'api-alt.example.com',
+    'trucksafe-backend-feature.vercel.app',
+    'trucksafe-backend-git-feature.vercel.app',
+    'trucksafe-backend.vercel.app',
+]
 assert settings.CORS_ALLOWED_ORIGINS == ['https://app.example.com', 'https://admin.example.com']
 assert settings.CSRF_TRUSTED_ORIGINS == ['https://app.example.com', 'https://admin.example.com']
 assert settings.SECURE_PROXY_SSL_HEADER == ('HTTP_X_FORWARDED_PROTO', 'https')
 assert settings.SECURE_SSL_REDIRECT is True
 assert settings.SESSION_COOKIE_SECURE is True
 assert settings.CSRF_COOKIE_SECURE is True
-assert settings.DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3'
-""",
+assert settings.DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql'
+assert settings.DATABASES['default']['OPTIONS']['sslmode'] == 'require'
+"""],
+            cwd=Path(__file__).resolve().parents[1],
+            env=child_env,
+            capture_output=True,
+            text=True,
+            check=False,
         )
-        self.assertEqual(result.returncode, 0, "production settings import/assertions failed")
+        self.assertEqual(result.returncode, 0, "production settings assertions failed")
+
+        child_env.update({
+            "VERCEL": "1",
+            "DJANGO_DEBUG": "True",
+        })
+        result = subprocess.run(
+            [sys.executable, "-c", """
+try:
+    import config.settings
+except RuntimeError as exc:
+    assert 'DJANGO_DEBUG must be False on Vercel' in str(exc)
+else:
+    raise AssertionError('Vercel settings accepted DEBUG=True')
+"""],
+            cwd=Path(__file__).resolve().parents[1],
+            env=child_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, "Vercel settings accepted DEBUG=True")
 
     def test_production_settings_import_rejects_missing_secret(self):
         result = self.run_isolated_settings(
@@ -111,6 +170,8 @@ else:
         )
         self.assertEqual(config["ENGINE"], "django.db.backends.postgresql")
         self.assertEqual(config["OPTIONS"]["sslmode"], "require")
+        with self.assertRaisesMessage(RuntimeError, "DATABASE_URL must use PostgreSQL"):
+            get_database_config("sqlite:///tmp/trucksafe.db", debug=False)
 
     def test_postgres_database_url_keeps_local_ssl_optional(self):
         config = get_database_config(

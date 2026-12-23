@@ -25,8 +25,17 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
+if os.getenv("VERCEL") == "1" and DEBUG:
+    raise RuntimeError("DJANGO_DEBUG must be False on Vercel.")
 SECRET_KEY = get_secret_key(DEBUG)
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
+ALLOWED_HOSTS = list(dict.fromkeys([
+    *env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost"),
+    *filter(None, (
+        os.getenv("VERCEL_URL", "").strip(),
+        os.getenv("VERCEL_BRANCH_URL", "").strip(),
+        os.getenv("VERCEL_PROJECT_PRODUCTION_URL", "").strip(),
+    )),
+]))
 
 # Render terminates TLS and forwards the original protocol in this header.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -124,7 +133,7 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Default primary key field type
@@ -134,9 +143,12 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173",
+    "https://trucksafe-gamma.vercel.app,http://localhost:5173,http://127.0.0.1:5173",
 )
-CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = env_list(
+    "CSRF_TRUSTED_ORIGINS",
+    "https://trucksafe-gamma.vercel.app",
+)
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],

@@ -32,11 +32,16 @@ def get_secret_key(debug):
 
 def get_database_config(database_url=None, debug=False, base_dir=None):
     if database_url:
-        return dj_database_url.parse(
+        config = dj_database_url.parse(
             database_url,
             conn_max_age=600,
             ssl_require=not debug,
         )
+        if not debug and config["ENGINE"] != "django.db.backends.postgresql":
+            raise RuntimeError("DATABASE_URL must use PostgreSQL when DJANGO_DEBUG is False.")
+        return config
+    if not debug:
+        raise RuntimeError("DATABASE_URL must be set when DJANGO_DEBUG is False.")
     if base_dir is None:
         raise ValueError("base_dir is required when DATABASE_URL is not set.")
     from pathlib import Path
